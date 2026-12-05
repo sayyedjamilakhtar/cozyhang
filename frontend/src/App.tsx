@@ -1,4 +1,3 @@
-import "./App.css";
 import Dashboard from "./pages/Dashboard";
 import Home from "./pages/Home";
 import PageNotFound from "./pages/PageNotFound";
@@ -12,7 +11,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/room/:roomId" element={<Room />} />
+          <Route path="/room/:roomCode" element={<Room />} />
           <Route path="*" element={<PageNotFound />} />
         </Routes>
       </BrowserRouter>

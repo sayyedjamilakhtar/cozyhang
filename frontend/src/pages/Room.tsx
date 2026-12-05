@@ -1,11 +1,12 @@
 import { useParams } from "react-router-dom";
 
 const Room = () => {
-  const params = useParams();
-  const roomId = params.roomId;
+  const params = useParams<{ roomCode: string }>();
+  const roomCode = params.roomCode;
+
   return (
     <>
-      <div>Room: {roomId}</div>
+      <div>Room: {roomCode}</div>
     </>
   );
 };
