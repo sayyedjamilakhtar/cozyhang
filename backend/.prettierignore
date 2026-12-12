@@ -1,0 +1,23 @@
+# Dependencies and build outputs
+node_modules/
+dist/
+build/
+out/
+.next/
+coverage/
+.cache/
+
+# Lockfiles
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Environment and editor files
+.env
+.env.*
+.vscode/
+.idea/
+
+# Logs
+logs/
+*.log
