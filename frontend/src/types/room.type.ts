@@ -25,5 +25,10 @@ export interface Participant {
 
 export interface HangoutRoom {
   roomId: string;
-  roomName: string;
+  roomCode: string;
+  title: string;
+  hostId: string;
+  status: RoomStatus;
+  createdAt: Date;
+  participants: Participant[];
 }
