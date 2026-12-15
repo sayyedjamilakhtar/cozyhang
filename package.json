@@ -1,0 +1,23 @@
+{
+  "name": "CozyHang",
+  "version": "1.0.0",
+  "description": "A real-time video conferencing and social hangout web application.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "format": "prettier --write ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sayyedjamilakhtar/cozyhang.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/sayyedjamilakhtar/cozyhang/issues"
+  },
+  "homepage": "https://github.com/sayyedjamilakhtar/cozyhang#readme",
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}

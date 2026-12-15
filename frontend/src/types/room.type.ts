@@ -1,0 +1,29 @@
+export type ParticipantRole = "HOST" | "GUEST";
+
+export type ParticipantStatus =
+  | "WATING"
+  | "ADMITTED"
+  | "CONNECTED"
+  | "RECONNECTING"
+  | "DISCONNECTED"
+  | "REJECTED"
+  | "LEFT"
+  | "REMOVED";
+
+export type RoomStatus = "CREATED" | "ACTIVE" | "ENDED";
+
+export interface Participant {
+  id: string;
+  displayName: string;
+  role: ParticipantRole;
+  status: ParticipantStatus;
+  isMuted: boolean;
+  isCameraOff: boolean;
+  isScreenShared: boolean;
+  joinedAt?: Date;
+}
+
+export interface HangoutRoom {
+  roomId: string;
+  roomName: string;
+}
