@@ -1,9 +1,31 @@
 import app from "./app.ts";
 import dotenv from "dotenv";
 import connectDB from "./db/db.ts";
+import http from "http";
+import { Server } from "socket.io";
 
 dotenv.config({
   path: ".env",
+});
+
+const server = http.createServer(app);
+const io = new Server(server);
+
+// Socket.IO connection handler
+io.on("connection", (socket) => {
+  console.log("A user connected");
+
+  // Handle new messages
+  socket.on("chat message", (msg) => {
+    console.log("Message received:", msg);
+    // Broadcast the message to all connected clients
+    io.emit("chat message", msg);
+  });
+
+  // Handle disconnection
+  socket.on("disconnect", () => {
+    console.log("A user disconnected");
+  });
 });
 
 connectDB()

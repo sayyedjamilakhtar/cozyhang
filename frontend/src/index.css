@@ -103,6 +103,10 @@
     font-size: clamp(18px, 1.3vw, 1.3vw);
   }
 
+  p {
+    font-size: clamp(15px, 0.9vw, 0.9vw);
+  }
+
   button,
   a,
   input,

@@ -3,14 +3,12 @@ import HomePage from "./pages/HomePage";
 import RoomPage from "./pages/RoomPage";
 import LobbyPage from "./pages/LobbyPage";
 import DashboardPage from "./pages/DashboardPage";
-import NavBar from "./components/NavBar";
 import AuthPage from "./pages/AuthPage";
 
 const App = () => {
   return (
     <>
       <BrowserRouter>
-        <NavBar />
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/room/:roomCode" element={<RoomPage />} />

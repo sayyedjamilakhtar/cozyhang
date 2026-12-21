@@ -1,65 +1,61 @@
-import { assets } from "../lib/assets";
 import { Link } from "react-router";
-import JoinPopup from "./homepage/JoinPopup";
-import { useState } from "react";
+import { assets } from "../lib/assets";
 
-const NavBar = (): React.ReactNode => {
-  const [showJoinPopup, setShowJoinPopup] = useState(false);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+type NavBarProps = {
+  onJoinClick?: () => void;
+};
 
-  const handleJoinClick = () => {
-    setShowJoinPopup(true);
-    console.log("Join popup shown");
-  };
-
+const NavBar = ({ onJoinClick }: NavBarProps) => {
   return (
-    <>
-      <div className="flex justify-between items-center p-4">
-        {/* Logo */}
-        <div className="flex items-center">
-          <Link to="/">
-            <img
-              src={assets.logo}
-              alt="CozyHang Logo"
-              width={200}
-              height={100}
-            />
+    <header className="sticky top-0 z-40 border-b border-[var(--cozy-border)]/70 bg-[var(--cozy-bg)]/90 backdrop-blur-md">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
+        {/* Left: Logo */}
+        <Link to="/" className="flex shrink-0 items-center">
+          <img
+            src={assets.logo}
+            alt="CozyHang"
+            className="h-8 w-auto object-contain"
+          />
+        </Link>
+
+        {/* Center: Navigation links */}
+        <nav className="hidden items-center gap-8 text-sm font-medium text-[var(--cozy-text-muted)] md:flex">
+          <a
+            href="#features"
+            className="transition-colors hover:text-[var(--cozy-text)]"
+          >
+            Features
+          </a>
+          <a
+            href="#how-it-works"
+            className="transition-colors hover:text-[var(--cozy-text)]"
+          >
+            How it works
+          </a>
+          <button
+            type="button"
+            onClick={onJoinClick}
+            className="cursor-pointer transition-colors hover:text-[var(--cozy-text)]"
+          >
+            Join a room
+          </button>
+          <Link
+            to="/login"
+            className="transition-colors hover:text-[var(--cozy-text)]"
+          >
+            Sign in
           </Link>
-        </div>
-
-        <nav>
-          <ul className="flex items-center gap-10">
-            <li className="mr-4">
-              <Link to="/"> Features </Link>
-            </li>
-
-            <li className="mr-4">
-              <Link to="/"> How it works </Link>
-            </li>
-
-            <li className="mr-4">
-              <button onClick={handleJoinClick}> Join a room </button>
-              {showJoinPopup && (
-                <JoinPopup setShowJoinPopup={setShowJoinPopup} />
-              )}
-            </li>
-
-            <li className="mr-4">
-              <Link to="/"> Sign in </Link>
-            </li>
-          </ul>
         </nav>
 
-        {/* Join Button */}
-        <div className="flex items-center">
-          <Link to="/dashboard">
-            <button className="rounded-full bg-[var(--cozy-accent)] text-[#FFFDF9] px-5 py-2.5 text-sm font-semibold hover:bg-[var(--cozy-accent-hover)] transition-colors whitespace-nowrap shrink-0 cozy-shadow">
-              Join
-            </button>
-          </Link>
-        </div>
+        {/* Right: CTA button */}
+        <Link
+          to="/dashboard"
+          className="cozy-shadow shrink-0 whitespace-nowrap rounded-full bg-[var(--cozy-accent)] px-5 py-2.5 text-sm font-semibold text-[#FFFDF9] transition-colors hover:bg-[var(--cozy-accent-hover)]"
+        >
+          Get started
+        </Link>
       </div>
-    </>
+    </header>
   );
 };
 

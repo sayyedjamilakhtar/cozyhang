@@ -20,14 +20,14 @@ const JoinPopup = ({
   return (
     <>
       <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex justify-center items-center">
-        <div className="relative rounded-lg bg-[var(--cozy-bg)] p-8 max-w-md w-full">
+        <div className="relative rounded-lg bg-[var(--cozy-bg)] p-8 max-w-xl w-full">
           <button
             onClick={() => setShowJoinPopup(false)}
             className="absolute right-8"
           >
             <XIcon className="w-6 h-6" />
           </button>
-          <h2 className="font-bold mb-4">Join a Room</h2>
+          <h3 className="font-bold mb-4">Join a Room</h3>
           <p>
             Paste a CozyHang invitation link or type the room code your friend
             sent you.
