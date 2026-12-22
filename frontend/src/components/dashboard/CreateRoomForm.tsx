@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
 import { Plus, Video } from "lucide-react";
 import type { HangoutRoom } from "../../types/room.type";
 import { generateRoomCode } from "../../utils/roomHelpers";
@@ -10,6 +11,7 @@ type CreateRoomFormProps = {
 const CreateRoomForm = ({ onCreateRoom }: CreateRoomFormProps) => {
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
+  const navigate = useNavigate();
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -45,6 +47,7 @@ const CreateRoomForm = ({ onCreateRoom }: CreateRoomFormProps) => {
     onCreateRoom(newRoom);
     setTitle("");
     setError("");
+    navigate(`/room/${roomCode}/lobby`, { state: { isHost: true } });
   };
 
   return (
