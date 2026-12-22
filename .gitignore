@@ -19,6 +19,7 @@ Thumbs.db
 *.tmp
 *.swp
 *~
+.vscode
 
 # IDE and editor generated files
 .idea/

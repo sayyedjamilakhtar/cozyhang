@@ -1,9 +1,375 @@
-import React from 'react'
+import { useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import {
+  Check,
+  Copy,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Minus,
+  MonitorUp,
+  PhoneOff,
+  Send,
+  Video,
+  VideoOff,
+} from "lucide-react";
+import { assets } from "../lib/assets";
+
+type RoomLocationState = {
+  displayName?: string;
+  isMuted?: boolean;
+  isCameraOff?: boolean;
+  isHost?: boolean;
+};
+
+type ChatMessage = {
+  id: string;
+  sender: string;
+  text: string;
+  time: string;
+};
 
 const RoomPage = () => {
-  return (
-    <div>RoomPage</div>
-  )
-}
+  const { roomCode } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-export default RoomPage
+  // Read initial choices passed from LobbyPage (with simple fallbacks)
+  const roomState = (location.state as RoomLocationState | null) || {};
+  const myName = roomState.displayName || "You";
+
+  const [isMuted, setIsMuted] = useState(Boolean(roomState.isMuted));
+  const [isCameraOff, setIsCameraOff] = useState(Boolean(roomState.isCameraOff));
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  // Local mock chat state (Socket.IO will replace this later)
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState("");
+
+  // Static mock participants for layout testing
+  const participants = [
+    {
+      id: "me",
+      name: `${myName} (You)`,
+      isMuted,
+      isCameraOff,
+      isScreenSharing,
+    },
+    {
+      id: "friend-1",
+      name: "Rahil",
+      isMuted: false,
+      isCameraOff: true,
+      isScreenSharing: false,
+    },
+  ];
+
+  // Copy invite link for this room
+  const handleCopyInvite = async () => {
+    const inviteUrl = `${window.location.origin}/room/${roomCode}/lobby`;
+    await navigator.clipboard.writeText(inviteUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  // Send a mock message in Room Chat
+  const handleSendMessage = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    const text = chatInput.trim();
+    if (!text) return;
+
+    const newMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      sender: myName,
+      text,
+      time: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    };
+
+    setMessages((prev) => [...prev, newMessage]);
+    setChatInput("");
+  };
+
+  // Leave the room and return to dashboard
+  const handleLeave = () => {
+    navigate("/dashboard");
+  };
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-[var(--cozy-bg)] text-[var(--cozy-text)]">
+      {/* 1. Top Header Bar */}
+      <header className="shrink-0 border-b border-[var(--cozy-border)]/70 bg-[var(--cozy-bg)] px-4 py-3 sm:px-6">
+        <div className="flex items-center justify-between gap-4">
+          {/* Left: Logo + Room code */}
+          <div className="flex min-w-0 items-center gap-3">
+            <Link to="/dashboard" className="shrink-0">
+              <img
+                src={assets.logo}
+                alt="CozyHang"
+                className="h-6 w-auto object-contain sm:h-7"
+              />
+            </Link>
+            <span className="hidden h-5 w-px bg-[var(--cozy-border)] sm:inline-block" />
+            <h1 className="font-display truncate text-base font-semibold text-[var(--cozy-text)] sm:text-lg">
+              Room {roomCode}
+            </h1>
+          </div>
+
+          {/* Center: Connection indicator */}
+          <div className="hidden items-center gap-2 text-xs text-[var(--cozy-text-muted)] md:flex">
+            <span className="h-2 w-2 rounded-full bg-[var(--cozy-sage)]" />
+            Connected
+          </div>
+
+          {/* Right: Copy invite */}
+          <button
+            type="button"
+            onClick={handleCopyInvite}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--cozy-border)] bg-[var(--cozy-surface)] px-3.5 py-2 text-xs font-medium text-[var(--cozy-text)] transition-colors hover:bg-[var(--cozy-surface-hover)]"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[var(--cozy-sage)]" />
+                Copied
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Copy invite</span>
+              </>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* 2. Video Grid Area */}
+      <main className="relative flex-1 overflow-y-auto p-3 sm:p-5">
+        <div className="grid h-full min-h-[380px] grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
+          {participants.map((person) => (
+            <div
+              key={person.id}
+              className="relative flex min-h-[220px] items-center justify-center overflow-hidden rounded-3xl border border-[var(--cozy-border)] bg-[var(--cozy-surface)]"
+            >
+              {/* Placeholder video tile */}
+              <div className="flex flex-col items-center gap-3 text-[var(--cozy-text-muted)]">
+                <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[var(--cozy-border)] bg-[var(--cozy-surface-2)]">
+                  {person.isCameraOff ? (
+                    <VideoOff className="h-8 w-8" />
+                  ) : (
+                    <Video className="h-8 w-8" />
+                  )}
+                </div>
+                <p className="text-xs">
+                  {person.isCameraOff ? "Camera is off" : "Camera preview"}
+                </p>
+              </div>
+
+              {/* Screen share badge (top-left) */}
+              {person.isScreenSharing && (
+                <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[var(--cozy-accent)] px-3 py-1 text-xs font-medium text-white">
+                  <MonitorUp className="h-3.5 w-3.5" />
+                  Sharing screen
+                </div>
+              )}
+
+              {/* Name & mic badge (bottom-left) */}
+              <div className="absolute bottom-4 left-4 inline-flex items-center gap-2 rounded-full bg-black/55 px-3.5 py-1.5 text-xs font-medium text-[#FFFDF9] backdrop-blur-sm">
+                <span>{person.name}</span>
+                {person.isMuted ? (
+                  <MicOff className="h-3.5 w-3.5 text-[var(--cozy-coral)]" />
+                ) : (
+                  <Mic className="h-3.5 w-3.5 text-[var(--cozy-sage)]" />
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* 3. Collapsible Room Chat Popup */}
+        {isChatOpen && (
+          <aside
+            aria-label="Room chat"
+            className="cozy-shadow-lg fixed bottom-24 right-3 z-30 flex h-[400px] w-[calc(100%-1.5rem)] max-w-sm flex-col overflow-hidden rounded-3xl border border-[var(--cozy-border)] bg-[var(--cozy-surface)] sm:right-6"
+          >
+            {/* Chat Header */}
+            <div className="flex items-center justify-between border-b border-[var(--cozy-border)] px-4 py-3.5">
+              <div className="flex items-center gap-3">
+                <div className="relative flex h-9 w-9 items-center justify-center rounded-full bg-[var(--cozy-accent)] text-white">
+                  <MessageSquare className="h-4 w-4" />
+                  <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--cozy-surface)] bg-[var(--cozy-sage)]" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-[var(--cozy-text)]">
+                    Room Chat
+                  </p>
+                  <p className="text-xs text-[var(--cozy-text-muted)]">
+                    {participants.length} people in room
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsChatOpen(false)}
+                aria-label="Minimize chat"
+                className="cursor-pointer rounded-full p-1.5 text-[var(--cozy-text-muted)] transition-colors hover:bg-[var(--cozy-surface-hover)] hover:text-[var(--cozy-text)]"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Chat Messages */}
+            <div className="flex-1 space-y-3 overflow-y-auto p-4">
+              {messages.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center text-center">
+                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--cozy-accent)]/25 bg-[var(--cozy-accent)]/10 text-[var(--cozy-accent-text)]">
+                    <MessageSquare className="h-5 w-5" />
+                  </div>
+                  <p className="font-display text-base font-semibold text-[var(--cozy-text)]">
+                    Say hello to the room
+                  </p>
+                  <p className="mt-1 max-w-[220px] text-xs text-[var(--cozy-text-muted)]">
+                    Drop commentary, reactions, or links while you watch
+                    together.
+                  </p>
+                </div>
+              ) : (
+                messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className="rounded-2xl bg-[var(--cozy-surface-2)] px-3.5 py-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--cozy-text)]">
+                        {msg.sender}
+                      </span>
+                      <span className="text-[var(--cozy-text-muted)]">
+                        {msg.time}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-[var(--cozy-text)]">
+                      {msg.text}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Chat Input */}
+            <form
+              onSubmit={handleSendMessage}
+              className="flex items-center gap-2 border-t border-[var(--cozy-border)] p-3"
+            >
+              <input
+                type="text"
+                placeholder="Write a message..."
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                className="flex-1 rounded-full border border-[var(--cozy-border)] bg-[var(--cozy-bg)] px-4 py-2 text-sm text-[var(--cozy-text)] placeholder:text-[var(--cozy-text-muted)]/70 focus:border-[var(--cozy-accent)] focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Send message"
+                className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--cozy-accent)] text-white transition-colors hover:bg-[var(--cozy-accent-hover)]"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          </aside>
+        )}
+      </main>
+
+      {/* 4. Bottom Control Bar */}
+      <footer className="shrink-0 border-t border-[var(--cozy-border)]/70 bg-[var(--cozy-bg)] px-4 py-3.5 sm:px-6">
+        <div className="flex items-center justify-between gap-3">
+          {/* Left: Room code (hidden on small mobile) */}
+          <p className="hidden tabular-nums text-xs text-[var(--cozy-text-muted)] md:block">
+            {roomCode}
+          </p>
+
+          {/* Center: Main room controls */}
+          <div className="mx-auto flex items-center gap-2.5 sm:gap-3">
+            {/* Mic toggle */}
+            <button
+              type="button"
+              onClick={() => setIsMuted((prev) => !prev)}
+              aria-label={isMuted ? "Unmute microphone" : "Mute microphone"}
+              className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border transition-colors ${isMuted
+                  ? "border-[var(--cozy-coral)] bg-[var(--cozy-coral)]/20 text-[var(--cozy-coral)]"
+                  : "border-[var(--cozy-border)] bg-[var(--cozy-surface)] text-[var(--cozy-text)] hover:bg-[var(--cozy-surface-hover)]"
+                }`}
+            >
+              {isMuted ? (
+                <MicOff className="h-5 w-5" />
+              ) : (
+                <Mic className="h-5 w-5" />
+              )}
+            </button>
+
+            {/* Camera toggle */}
+            <button
+              type="button"
+              onClick={() => setIsCameraOff((prev) => !prev)}
+              aria-label={isCameraOff ? "Turn camera on" : "Turn camera off"}
+              className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border transition-colors ${isCameraOff
+                  ? "border-[var(--cozy-coral)] bg-[var(--cozy-coral)]/20 text-[var(--cozy-coral)]"
+                  : "border-[var(--cozy-border)] bg-[var(--cozy-surface)] text-[var(--cozy-text)] hover:bg-[var(--cozy-surface-hover)]"
+                }`}
+            >
+              {isCameraOff ? (
+                <VideoOff className="h-5 w-5" />
+              ) : (
+                <Video className="h-5 w-5" />
+              )}
+            </button>
+
+            {/* Screen share toggle */}
+            <button
+              type="button"
+              onClick={() => setIsScreenSharing((prev) => !prev)}
+              aria-label={
+                isScreenSharing ? "Stop screen share" : "Share screen"
+              }
+              className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border transition-colors ${isScreenSharing
+                  ? "border-[var(--cozy-accent)] bg-[var(--cozy-accent)]/20 text-[var(--cozy-accent-text)]"
+                  : "border-[var(--cozy-border)] bg-[var(--cozy-surface)] text-[var(--cozy-text)] hover:bg-[var(--cozy-surface-hover)]"
+                }`}
+            >
+              <MonitorUp className="h-5 w-5" />
+            </button>
+
+            {/* Leave button */}
+            <button
+              type="button"
+              onClick={handleLeave}
+              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-[var(--cozy-coral)] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+            >
+              <PhoneOff className="h-4 w-4" />
+              <span className="hidden sm:inline">Leave</span>
+            </button>
+          </div>
+
+          {/* Right: Chat toggle */}
+          <button
+            type="button"
+            onClick={() => setIsChatOpen((prev) => !prev)}
+            aria-label={isChatOpen ? "Close chat" : "Open chat"}
+            className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors ${isChatOpen
+                ? "border-[var(--cozy-accent)] bg-[var(--cozy-accent)] text-white"
+                : "border-[var(--cozy-border)] bg-[var(--cozy-surface)] text-[var(--cozy-text)] hover:bg-[var(--cozy-surface-hover)]"
+              }`}
+          >
+            <MessageSquare className="h-5 w-5" />
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+export default RoomPage;

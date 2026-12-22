@@ -1,39 +1,92 @@
 import mongoose, { Schema } from "mongoose";
 
+// Matches Participant in frontend/src/types/room.type.ts
+const participantSchema = new Schema(
+  {
+    id: {
+      type: String,
+      required: true,
+    },
+    displayName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    role: {
+      type: String,
+      enum: ["HOST", "GUEST"],
+      default: "GUEST",
+      required: true,
+    },
+    status: {
+      type: String,
+      enum: [
+        "WAITING",
+        "ADMITTED",
+        "CONNECTED",
+        "RECONNECTING",
+        "DISCONNECTED",
+        "REJECTED",
+        "LEFT",
+        "REMOVED",
+      ],
+      default: "WAITING",
+      required: true,
+    },
+    isMuted: {
+      type: Boolean,
+      default: false,
+    },
+    isCameraOff: {
+      type: Boolean,
+      default: false,
+    },
+    isScreenShared: {
+      type: Boolean,
+      default: false,
+    },
+    joinedAt: {
+      type: Date,
+    },
+  },
+  { _id: false }
+);
+
+// Matches HangoutRoom in frontend/src/types/room.type.ts
 const roomSchema = new Schema(
   {
-    roomId: {
+    roomCode: {
       type: String,
-      required: [true, "Room ID is required"],
+      required: [true, "Room code is required"],
       trim: true,
-      index: true,
+      uppercase: true,
       unique: true,
-    },
-    name: {
-      type: String,
-      required: [true, "Name is required"],
-      trim: true,
       index: true,
     },
-    description: {
+    title: {
       type: String,
+      required: [true, "Room title is required"],
       trim: true,
     },
-    host: {
+    hostId: {
       type: Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "Host is required"],
+      required: [true, "Host ID is required"],
+    },
+    status: {
+      type: String,
+      enum: ["CREATED", "ACTIVE", "ENDED"],
+      default: "CREATED",
     },
     participants: {
-      type: [Schema.Types.ObjectId],
-      ref: "User",
+      type: [participantSchema],
+      default: [],
     },
   },
   {
-    timestamps: true,
+    timestamps: true, // automatically adds createdAt and updatedAt
   }
 );
 
-const Room = mongoose.model("Room", roomSchema);
-
+export const Room = mongoose.model("Room", roomSchema);
 export default Room;
