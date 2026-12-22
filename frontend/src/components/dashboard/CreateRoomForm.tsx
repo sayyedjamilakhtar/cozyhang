@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { Plus, Video } from "lucide-react";
 import type { HangoutRoom } from "../../types/room.type";
-import { generateRoomCode } from "../../utils/roomHelpers";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
 
 type CreateRoomFormProps = {
   onCreateRoom: (newRoom: HangoutRoom) => void;
@@ -11,9 +12,10 @@ type CreateRoomFormProps = {
 const CreateRoomForm = ({ onCreateRoom }: CreateRoomFormProps) => {
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
   const navigate = useNavigate();
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     const trimmedTitle = title.trim();
@@ -22,32 +24,46 @@ const CreateRoomForm = ({ onCreateRoom }: CreateRoomFormProps) => {
       return;
     }
 
-    const roomCode = generateRoomCode();
+    try {
+      setIsCreating(true);
+      setError("");
 
-    const newRoom: HangoutRoom = {
-      roomId: crypto.randomUUID(),
-      roomCode,
-      title: trimmedTitle,
-      hostId: "host-1",
-      status: "CREATED",
-      createdAt: new Date(),
-      participants: [
-        {
-          id: "host-1",
-          displayName: "You",
-          role: "HOST",
-          status: "ADMITTED",
-          isMuted: false,
-          isCameraOff: false,
-          isScreenShared: false,
-        },
-      ],
-    };
+      const res = await fetch(`${API_URL}/api/rooms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ title: trimmedTitle }),
+      });
 
-    onCreateRoom(newRoom);
-    setTitle("");
-    setError("");
-    navigate(`/room/${roomCode}/lobby`, { state: { isHost: true } });
+      const result = await res.json();
+
+      if (!res.ok) {
+        setError(result?.message || "Could not create room.");
+        return;
+      }
+
+      const savedRoom = result.data;
+
+      const newRoom: HangoutRoom = {
+        roomId: savedRoom._id,
+        roomCode: savedRoom.roomCode,
+        title: savedRoom.title,
+        hostId: savedRoom.hostId,
+        status: savedRoom.status,
+        createdAt: new Date(savedRoom.createdAt),
+        participants: savedRoom.participants || [],
+      };
+
+      onCreateRoom(newRoom);
+      setTitle("");
+      navigate(`/room/${savedRoom.roomCode}/lobby`, {
+        state: { isHost: true },
+      });
+    } catch {
+      setError("Could not connect to the server. Is the backend running?");
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   return (
@@ -74,11 +90,12 @@ const CreateRoomForm = ({ onCreateRoom }: CreateRoomFormProps) => {
 
         <button
           type="submit"
-          className="cozy-shadow inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[var(--cozy-accent)] px-6 py-3 text-sm font-semibold text-[#FFFDF9] transition-colors hover:bg-[var(--cozy-accent-hover)]"
+          disabled={isCreating}
+          className="cozy-shadow inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[var(--cozy-accent)] px-6 py-3 text-sm font-semibold text-[#FFFDF9] transition-colors hover:bg-[var(--cozy-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Video className="h-4 w-4" />
-          Create a room
-          <Plus className="h-4 w-4" />
+          {isCreating ? "Creating..." : "Create a room"}
+          {!isCreating && <Plus className="h-4 w-4" />}
         </button>
       </div>
 

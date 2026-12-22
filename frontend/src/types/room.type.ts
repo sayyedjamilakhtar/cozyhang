@@ -1,7 +1,7 @@
 export type ParticipantRole = "HOST" | "GUEST";
 
 export type ParticipantStatus =
-  | "WATING"
+  | "WAITING"
   | "ADMITTED"
   | "CONNECTED"
   | "RECONNECTING"

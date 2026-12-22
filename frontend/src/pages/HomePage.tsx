@@ -50,7 +50,7 @@ const HomePage = () => {
             {/* Left column: Headline & buttons */}
             <div>
               <p className="mb-5 inline-flex items-center gap-2 text-xs font-medium text-[var(--cozy-amber-deep)]">
-                <Sparkles className="h-3.5 w-3.5" />
+
                 Your cozy digital living room
               </p>
 
@@ -60,7 +60,7 @@ const HomePage = () => {
 
               <p className="mt-6 max-w-lg text-base leading-relaxed text-[var(--cozy-text-muted)]">
                 Your cozy little corner of the internet. Watch together, catch
-                up, share moments, and make memories — wherever life takes you.
+                up, share moments, and make memories, wherever life takes you.
               </p>
 
               {/* CTA buttons */}

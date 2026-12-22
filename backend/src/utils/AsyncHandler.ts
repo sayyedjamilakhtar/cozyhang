@@ -1,15 +1,21 @@
 import type { Request, Response, NextFunction } from "express";
 
+type AsyncRequestHandler = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => Promise<unknown>;
+
 const AsyncHandler =
-  async (fn: Function) =>
+  (fn: AsyncRequestHandler) =>
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       return await fn(req, res, next);
     } catch (error) {
-      const err = error as Error & { code?: number };
-      res.status(err.code || 500).json({
+      const err = error as Error & { statusCode?: number; code?: number };
+      res.status(err.statusCode || err.code || 500).json({
         success: false,
-        message: err.message,
+        message: err.message || "Something went wrong",
       });
     }
   };
