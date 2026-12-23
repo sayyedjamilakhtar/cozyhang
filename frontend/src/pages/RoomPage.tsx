@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { io, type Socket } from "socket.io-client";
 import {
   Check,
   Copy,
@@ -15,11 +16,21 @@ import {
 } from "lucide-react";
 import { assets } from "../lib/assets";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
+
 type RoomLocationState = {
   displayName?: string;
   isMuted?: boolean;
   isCameraOff?: boolean;
   isHost?: boolean;
+};
+
+type RemoteParticipant = {
+  socketId: string;
+  userId: string;
+  displayName: string;
+  isMuted: boolean;
+  isCameraOff: boolean;
 };
 
 type ChatMessage = {
@@ -38,17 +49,148 @@ const RoomPage = () => {
   const roomState = (location.state as RoomLocationState | null) || {};
   const myName = roomState.displayName || "You";
 
+  // Unique ID for this browser tab session
+  const userIdRef = useRef<string>(crypto.randomUUID());
+  const socketRef = useRef<Socket | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+
+  const [isConnected, setIsConnected] = useState(false);
+  const [mediaError, setMediaError] = useState("");
+  const [remoteParticipants, setRemoteParticipants] = useState<
+    RemoteParticipant[]
+  >([]);
+
   const [isMuted, setIsMuted] = useState(Boolean(roomState.isMuted));
   const [isCameraOff, setIsCameraOff] = useState(Boolean(roomState.isCameraOff));
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Local mock chat state (Socket.IO will replace this later)
+  // Local chat state (Socket.IO chat events can be wired next)
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
 
-  // Static mock participants for layout testing
+  // Start local camera & mic when entering the room
+  useEffect(() => {
+    let isCancelled = false;
+
+    const startLocalMedia = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: true,
+        });
+
+        if (isCancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
+        // Apply initial mute/camera state chosen in the lobby
+        stream.getAudioTracks().forEach((track) => {
+          track.enabled = !roomState.isMuted;
+        });
+        stream.getVideoTracks().forEach((track) => {
+          track.enabled = !roomState.isCameraOff;
+        });
+
+        localStreamRef.current = stream;
+
+        if (localVideoRef.current) {
+          localVideoRef.current.srcObject = stream;
+        }
+      } catch {
+        setMediaError(
+          "Could not access camera or microphone. Check browser permissions."
+        );
+      }
+    };
+
+    startLocalMedia();
+
+    return () => {
+      isCancelled = true;
+      localStreamRef.current?.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+    };
+  }, []);
+
+  // Toggle real microphone track on/off
+  const handleToggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+
+    localStreamRef.current?.getAudioTracks().forEach((track) => {
+      track.enabled = !nextMuted;
+    });
+  };
+
+  // Toggle real camera track on/off
+  const handleToggleCamera = () => {
+    const nextCameraOff = !isCameraOff;
+    setIsCameraOff(nextCameraOff);
+
+    localStreamRef.current?.getVideoTracks().forEach((track) => {
+      track.enabled = !nextCameraOff;
+    });
+  };
+
+  // Connect to Socket.IO and join this room
+  useEffect(() => {
+    if (!roomCode) return;
+
+    const socket = io(API_URL, {
+      withCredentials: true,
+    });
+    socketRef.current = socket;
+
+    socket.on("connect", () => {
+      setIsConnected(true);
+      socket.emit("join-room", {
+        roomCode,
+        userId: userIdRef.current,
+        displayName: myName,
+        isMuted,
+        isCameraOff,
+      });
+    });
+
+    socket.on("disconnect", () => {
+      setIsConnected(false);
+    });
+
+    // Initial list of users already in this room
+    socket.on("room-participants", (existingUsers: RemoteParticipant[]) => {
+      setRemoteParticipants(existingUsers);
+    });
+
+    // Another user joined this room
+    socket.on("user-joined", (newUser: RemoteParticipant) => {
+      setRemoteParticipants((prev) => {
+        if (prev.some((person) => person.socketId === newUser.socketId)) {
+          return prev;
+        }
+        return [...prev, newUser];
+      });
+    });
+
+    // Another user left this room
+    socket.on("user-left", ({ socketId }: { socketId: string }) => {
+      setRemoteParticipants((prev) =>
+        prev.filter((person) => person.socketId !== socketId)
+      );
+    });
+
+    // Cleanup when leaving the page or closing the tab
+    return () => {
+      socket.emit("leave-room");
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [roomCode, myName]);
+
+  // Combine yourself + everyone else connected in the room
   const participants = [
     {
       id: "me",
@@ -57,13 +199,13 @@ const RoomPage = () => {
       isCameraOff,
       isScreenSharing,
     },
-    {
-      id: "friend-1",
-      name: "Rahil",
-      isMuted: false,
-      isCameraOff: true,
+    ...remoteParticipants.map((person) => ({
+      id: person.socketId,
+      name: person.displayName,
+      isMuted: person.isMuted,
+      isCameraOff: person.isCameraOff,
       isScreenSharing: false,
-    },
+    })),
   ];
 
   // Copy invite link for this room
@@ -74,7 +216,7 @@ const RoomPage = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Send a mock message in Room Chat
+  // Send a local message in Room Chat
   const handleSendMessage = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -97,6 +239,9 @@ const RoomPage = () => {
 
   // Leave the room and return to dashboard
   const handleLeave = () => {
+    localStreamRef.current?.getTracks().forEach((track) => track.stop());
+    socketRef.current?.emit("leave-room");
+    socketRef.current?.disconnect();
     navigate("/dashboard");
   };
 
@@ -120,10 +265,13 @@ const RoomPage = () => {
             </h1>
           </div>
 
-          {/* Center: Connection indicator */}
+          {/* Center: Live Socket.IO connection indicator */}
           <div className="hidden items-center gap-2 text-xs text-[var(--cozy-text-muted)] md:flex">
-            <span className="h-2 w-2 rounded-full bg-[var(--cozy-sage)]" />
-            Connected
+            <span
+              className={`h-2 w-2 rounded-full ${isConnected ? "bg-[var(--cozy-sage)]" : "bg-[var(--cozy-amber)]"
+                }`}
+            />
+            {isConnected ? "Connected" : "Connecting..."}
           </div>
 
           {/* Right: Copy invite */}
@@ -149,25 +297,45 @@ const RoomPage = () => {
 
       {/* 2. Video Grid Area */}
       <main className="relative flex-1 overflow-y-auto p-3 sm:p-5">
-        <div className="grid h-full min-h-[380px] grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
+        <div
+          className={`grid h-full min-h-[380px] grid-cols-1 gap-3 sm:gap-4 ${participants.length > 1 ? "md:grid-cols-2" : ""
+            }`}
+        >
           {participants.map((person) => (
             <div
               key={person.id}
               className="relative flex min-h-[220px] items-center justify-center overflow-hidden rounded-3xl border border-[var(--cozy-border)] bg-[var(--cozy-surface)]"
             >
-              {/* Placeholder video tile */}
-              <div className="flex flex-col items-center gap-3 text-[var(--cozy-text-muted)]">
-                <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[var(--cozy-border)] bg-[var(--cozy-surface-2)]">
-                  {person.isCameraOff ? (
-                    <VideoOff className="h-8 w-8" />
-                  ) : (
-                    <Video className="h-8 w-8" />
-                  )}
+              {/* Local video element for yourself, placeholder for others */}
+              {person.id === "me" && (
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className={`h-full w-full -scale-x-100 object-cover ${person.isCameraOff || mediaError ? "hidden" : "block"
+                    }`}
+                />
+              )}
+
+              {(person.id !== "me" || person.isCameraOff || mediaError) && (
+                <div className="flex flex-col items-center gap-3 px-4 text-center text-[var(--cozy-text-muted)]">
+                  <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[var(--cozy-border)] bg-[var(--cozy-surface-2)]">
+                    {person.isCameraOff || (person.id === "me" && mediaError) ? (
+                      <VideoOff className="h-8 w-8" />
+                    ) : (
+                      <Video className="h-8 w-8" />
+                    )}
+                  </div>
+                  <p className="text-xs">
+                    {person.id === "me" && mediaError
+                      ? mediaError
+                      : person.isCameraOff
+                        ? "Camera is off"
+                        : "Waiting for video..."}
+                  </p>
                 </div>
-                <p className="text-xs">
-                  {person.isCameraOff ? "Camera is off" : "Camera preview"}
-                </p>
-              </div>
+              )}
 
               {/* Screen share badge (top-left) */}
               {person.isScreenSharing && (
@@ -208,7 +376,9 @@ const RoomPage = () => {
                     Room Chat
                   </p>
                   <p className="text-xs text-[var(--cozy-text-muted)]">
-                    {participants.length} people in room
+                    {participants.length === 1
+                      ? "1 person in room"
+                      : `${participants.length} people in room`}
                   </p>
                 </div>
               </div>
@@ -297,7 +467,7 @@ const RoomPage = () => {
             {/* Mic toggle */}
             <button
               type="button"
-              onClick={() => setIsMuted((prev) => !prev)}
+              onClick={handleToggleMute}
               aria-label={isMuted ? "Unmute microphone" : "Mute microphone"}
               className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border transition-colors ${isMuted
                   ? "border-[var(--cozy-coral)] bg-[var(--cozy-coral)]/20 text-[var(--cozy-coral)]"
@@ -314,7 +484,7 @@ const RoomPage = () => {
             {/* Camera toggle */}
             <button
               type="button"
-              onClick={() => setIsCameraOff((prev) => !prev)}
+              onClick={handleToggleCamera}
               aria-label={isCameraOff ? "Turn camera on" : "Turn camera off"}
               className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border transition-colors ${isCameraOff
                   ? "border-[var(--cozy-coral)] bg-[var(--cozy-coral)]/20 text-[var(--cozy-coral)]"

@@ -6,7 +6,6 @@ import {
   Lock,
   MessageSquare,
   MonitorPlay,
-  Sparkles,
   Video,
 } from "lucide-react";
 import NavBar from "../components/NavBar";
