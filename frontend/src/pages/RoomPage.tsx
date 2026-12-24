@@ -35,10 +35,20 @@ type RemoteParticipant = {
 
 type ChatMessage = {
   id: string;
+  senderId?: string;
   sender: string;
   text: string;
   time: string;
 };
+
+// Get up to 2 uppercase initials for the toast avatar (e.g. "Maya Lin" -> "ML")
+const getInitials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "?";
 
 const RoomPage = () => {
   const { roomCode } = useParams();
@@ -67,9 +77,43 @@ const RoomPage = () => {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Local chat state (Socket.IO chat events can be wired next)
+  // Local chat state + unread badge & toast popup
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [toastMessage, setToastMessage] = useState<ChatMessage | null>(null);
+
+  const isChatOpenRef = useRef(isChatOpen);
+  const toastTimerRef = useRef<number | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Auto-scroll to latest message when opening chat or receiving a message
+  useEffect(() => {
+    if (isChatOpen) {
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, isChatOpen]);
+
+  // Keep latest chat open/closed value available inside the socket listener
+  useEffect(() => {
+    isChatOpenRef.current = isChatOpen;
+    if (isChatOpen) {
+      setUnreadCount(0);
+      setToastMessage(null);
+    }
+  }, [isChatOpen]);
+
+  // Helper to toggle chat and clear notifications when opening
+  const handleToggleChat = () => {
+    setIsChatOpen((prev) => {
+      const nextOpen = !prev;
+      if (nextOpen) {
+        setUnreadCount(0);
+        setToastMessage(null);
+      }
+      return nextOpen;
+    });
+  };
 
   // Start local camera & mic when entering the room
   useEffect(() => {
@@ -182,8 +226,29 @@ const RoomPage = () => {
       );
     });
 
+    // Receive live chat messages scoped to this room
+    socket.on("receive-message", (newMessage: ChatMessage) => {
+      setMessages((prev) => [...prev, newMessage]);
+
+      // Show toast & increment badge only if chat is currently closed
+      if (!isChatOpenRef.current) {
+        setUnreadCount((prev) => prev + 1);
+        setToastMessage(newMessage);
+
+        if (toastTimerRef.current) {
+          window.clearTimeout(toastTimerRef.current);
+        }
+        toastTimerRef.current = window.setTimeout(() => {
+          setToastMessage(null);
+        }, 4000);
+      }
+    });
+
     // Cleanup when leaving the page or closing the tab
     return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
       socket.emit("leave-room");
       socket.disconnect();
       socketRef.current = null;
@@ -216,24 +281,20 @@ const RoomPage = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Send a local message in Room Chat
+  // Send a live message to everyone in this room via Socket.IO
   const handleSendMessage = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     const text = chatInput.trim();
-    if (!text) return;
+    if (!text || !roomCode || !socketRef.current) return;
 
-    const newMessage: ChatMessage = {
-      id: crypto.randomUUID(),
+    socketRef.current.emit("send-message", {
+      roomCode,
+      senderId: userIdRef.current,
       sender: myName,
       text,
-      time: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    };
+    });
 
-    setMessages((prev) => [...prev, newMessage]);
     setChatInput("");
   };
 
@@ -358,7 +419,28 @@ const RoomPage = () => {
           ))}
         </div>
 
-        {/* 3. Collapsible Room Chat Popup */}
+        {/* 3. Message Toast Popup (when chat is closed) */}
+        {!isChatOpen && toastMessage && (
+          <button
+            type="button"
+            onClick={() => setIsChatOpen(true)}
+            className="cozy-shadow-lg fixed bottom-24 right-4 z-30 flex max-w-xs cursor-pointer items-center gap-3 rounded-2xl border border-[var(--cozy-border)] bg-[var(--cozy-surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--cozy-surface-hover)] sm:right-6"
+          >
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--cozy-accent)] text-sm font-semibold text-white">
+              {getInitials(toastMessage.sender)}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-[var(--cozy-text)]">
+                {toastMessage.sender}
+              </p>
+              <p className="truncate text-xs text-[var(--cozy-text-muted)]">
+                {toastMessage.text}
+              </p>
+            </div>
+          </button>
+        )}
+
+        {/* 4. Collapsible Room Chat Popup */}
         {isChatOpen && (
           <aside
             aria-label="Room chat"
@@ -394,7 +476,7 @@ const RoomPage = () => {
             </div>
 
             {/* Chat Messages */}
-            <div className="flex-1 space-y-3 overflow-y-auto p-4">
+            <div className="flex-1 space-y-2 overflow-y-auto p-4">
               {messages.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center">
                   <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--cozy-accent)]/25 bg-[var(--cozy-accent)]/10 text-[var(--cozy-accent-text)]">
@@ -409,25 +491,43 @@ const RoomPage = () => {
                   </p>
                 </div>
               ) : (
-                messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className="rounded-2xl bg-[var(--cozy-surface-2)] px-3.5 py-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[var(--cozy-text)]">
-                        {msg.sender}
-                      </span>
-                      <span className="text-[var(--cozy-text-muted)]">
-                        {msg.time}
-                      </span>
+                messages.map((msg, index) => {
+                  const isMine = msg.senderId === userIdRef.current;
+                  const prevMsg = messages[index - 1];
+                  const showHeader = !prevMsg || prevMsg.senderId !== msg.senderId;
+
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${
+                        isMine ? "items-end" : "items-start"
+                      } ${showHeader && index > 0 ? "mt-3" : ""}`}
+                    >
+                      {showHeader && (
+                        <div className="mb-1 flex items-center gap-2 px-1 text-xs">
+                          <span className="font-semibold text-[var(--cozy-text)]">
+                            {isMine ? "You" : msg.sender}
+                          </span>
+                          <span className="text-[var(--cozy-text-muted)]">
+                            {msg.time}
+                          </span>
+                        </div>
+                      )}
+
+                      <div
+                        className={`max-w-[82%] break-words px-4 py-2.5 text-sm ${
+                          isMine
+                            ? "rounded-2xl rounded-br-sm bg-[var(--cozy-accent)] text-white"
+                            : "rounded-2xl rounded-bl-sm border border-[var(--cozy-border)] bg-[var(--cozy-surface-2)] text-[var(--cozy-text)]"
+                        }`}
+                      >
+                        {msg.text}
+                      </div>
                     </div>
-                    <p className="mt-1 text-sm text-[var(--cozy-text)]">
-                      {msg.text}
-                    </p>
-                  </div>
-                ))
+                  );
+                })
               )}
+              <div ref={chatEndRef} />
             </div>
 
             {/* Chat Input */}
@@ -524,17 +624,22 @@ const RoomPage = () => {
             </button>
           </div>
 
-          {/* Right: Chat toggle */}
+          {/* Right: Chat toggle with unread notification badge */}
           <button
             type="button"
-            onClick={() => setIsChatOpen((prev) => !prev)}
+            onClick={handleToggleChat}
             aria-label={isChatOpen ? "Close chat" : "Open chat"}
-            className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors ${isChatOpen
+            className={`relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors ${isChatOpen
                 ? "border-[var(--cozy-accent)] bg-[var(--cozy-accent)] text-white"
                 : "border-[var(--cozy-border)] bg-[var(--cozy-surface)] text-[var(--cozy-text)] hover:bg-[var(--cozy-surface-hover)]"
               }`}
           >
             <MessageSquare className="h-5 w-5" />
+            {!isChatOpen && unreadCount > 0 && (
+              <span className="tabular-nums absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--cozy-coral)] px-1 text-[11px] font-bold text-white">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
           </button>
         </div>
       </footer>

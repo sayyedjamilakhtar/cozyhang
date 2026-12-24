@@ -119,6 +119,40 @@ io.on("connection", (socket) => {
     }
   );
 
+  // Live room chat: broadcast message to everyone in the same room
+  socket.on(
+    "send-message",
+    ({
+      roomCode,
+      senderId,
+      sender,
+      text,
+    }: {
+      roomCode: string;
+      senderId?: string;
+      sender: string;
+      text: string;
+    }) => {
+      const code = roomCode?.trim().toUpperCase() || socket.data.roomCode;
+      const cleanText = text?.trim();
+      if (!code || !cleanText) return;
+
+      const message = {
+        id: crypto.randomUUID(),
+        senderId: senderId || socket.id,
+        sender: sender?.trim() || "Guest",
+        text: cleanText,
+        time: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      };
+
+      // io.to(code) sends to everyone in this room INCLUDING the sender
+      io.to(code).emit("receive-message", message);
+    }
+  );
+
   // Explicit leave (e.g. clicking "Leave" button)
   socket.on("leave-room", removeFromCurrentRoom);
 
