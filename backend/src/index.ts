@@ -153,6 +153,65 @@ io.on("connection", (socket) => {
     }
   );
 
+  // Sync mute/camera toggle status with others in the same room
+  socket.on(
+    "media-state-changed",
+    ({
+      roomCode,
+      isMuted,
+      isCameraOff,
+    }: {
+      roomCode: string;
+      isMuted: boolean;
+      isCameraOff: boolean;
+    }) => {
+      const code = roomCode?.trim().toUpperCase() || socket.data.roomCode;
+      if (!code) return;
+
+      const list = activeRooms.get(code) || [];
+      activeRooms.set(
+        code,
+        list.map((person) =>
+          person.socketId === socket.id
+            ? { ...person, isMuted, isCameraOff }
+            : person
+        )
+      );
+
+      socket.to(code).emit("media-state-changed", {
+        socketId: socket.id,
+        isMuted,
+        isCameraOff,
+      });
+    }
+  );
+
+  // --- WebRTC Signaling Relay Events ---
+  // Socket.IO only passes tiny SDP/ICE JSON messages; video/audio goes peer-to-peer!
+  socket.on(
+    "webrtc-offer",
+    ({ to, offer }: { to: string; offer: unknown }) => {
+      if (!to || !offer) return;
+      io.to(to).emit("webrtc-offer", { from: socket.id, offer });
+    }
+  );
+
+  socket.on(
+    "webrtc-answer",
+    ({ to, answer }: { to: string; answer: unknown }) => {
+      if (!to || !answer) return;
+      io.to(to).emit("webrtc-answer", { from: socket.id, answer });
+    }
+  );
+
+  socket.on(
+    "webrtc-ice-candidate",
+    ({ to, candidate }: { to: string; candidate: unknown }) => {
+      if (!to || !candidate) return;
+      io.to(to).emit("webrtc-ice-candidate", { from: socket.id, candidate });
+    }
+  );
+
   // Explicit leave (e.g. clicking "Leave" button)
   socket.on("leave-room", removeFromCurrentRoom);
 
