@@ -21,11 +21,14 @@ const generateAccessAndRefreshToken = async (userId: unknown) => {
   return { accessToken, refreshToken };
 };
 
-// Cookie settings (secure: true only in production so http://localhost works)
+// Cookie settings:
+// - localhost (dev): sameSite "lax", secure false (plain http)
+// - production (HTTPS cross-domain): sameSite "none", secure true
+const isProduction = process.env.NODE_ENV === "production";
 const cookieOptions: CookieOptions = {
   httpOnly: true,
-  sameSite: "lax",
-  secure: process.env.NODE_ENV === "production",
+  sameSite: isProduction ? "none" : "lax",
+  secure: isProduction,
 };
 
 // POST /api/auth/register
