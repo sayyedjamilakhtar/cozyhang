@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Check, Copy, LogOut, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { Check, Copy, LogOut, ShieldCheck, Trash2 } from "lucide-react";
 import CreateRoomForm from "../components/dashboard/CreateRoomForm";
 import JoinRoomForm from "../components/dashboard/JoinRoomForm";
 import { assets } from "../lib/assets";
