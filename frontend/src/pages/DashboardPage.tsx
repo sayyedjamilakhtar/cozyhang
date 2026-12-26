@@ -200,7 +200,7 @@ const DashboardPage = () => {
         <section className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <div>
             <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--cozy-amber-deep)]">
-              <Sparkles className="h-3.5 w-3.5" />
+
               Your space to connect
             </p>
             <h1 className="font-display text-3xl font-semibold text-[var(--cozy-text)] sm:text-4xl">
@@ -222,8 +222,8 @@ const DashboardPage = () => {
             A little closer, wherever you are.
           </h2>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-[var(--cozy-text-muted)]">
-            Bring your people together. Watch, share, and make things happen —
-            all in one cozy space.
+            Bring your people together. Watch, share, and make things happen,
+            All in one cozy space.
           </p>
 
           <CreateRoomForm onCreateRoom={handleCreateRoom} />

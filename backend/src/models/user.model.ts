@@ -7,6 +7,9 @@ interface IUser {
   email: string;
   password: string;
   refreshToken?: string;
+  isVerified: boolean;
+  otp?: string;
+  otpExpiresAt?: Date;
 }
 
 interface IUserMethods {
@@ -39,6 +42,16 @@ const userSchema = new Schema<IUser, UserModel, IUserMethods>(
     },
     refreshToken: {
       type: String,
+    },
+    isVerified: {
+      type: Boolean,
+      default: false,
+    },
+    otp: {
+      type: String,
+    },
+    otpExpiresAt: {
+      type: Date,
     },
   },
   { timestamps: true }
