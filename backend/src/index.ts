@@ -186,6 +186,29 @@ io.on("connection", (socket) => {
     }
   );
 
+  // Notify room when someone starts or stops sharing their screen
+  socket.on(
+    "screen-share-changed",
+    ({
+      roomCode,
+      isSharing,
+      presenterName,
+    }: {
+      roomCode: string;
+      isSharing: boolean;
+      presenterName?: string;
+    }) => {
+      const code = roomCode?.trim().toUpperCase() || socket.data.roomCode;
+      if (!code) return;
+
+      socket.to(code).emit("screen-share-changed", {
+        socketId: socket.id,
+        isSharing,
+        presenterName: presenterName || "Someone",
+      });
+    }
+  );
+
   // --- WebRTC Signaling Relay Events ---
   // Socket.IO only passes tiny SDP/ICE JSON messages; video/audio goes peer-to-peer!
   socket.on(

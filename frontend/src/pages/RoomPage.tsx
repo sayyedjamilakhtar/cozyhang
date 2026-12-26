@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { io, type Socket } from "socket.io-client";
 import RoomHeader from "../components/room/RoomHeader";
 import VideoGrid from "../components/room/VideoGrid";
+import ScreenShareView from "../components/room/ScreenShareView";
 import ChatToast from "../components/room/ChatToast";
 import RoomChat from "../components/room/RoomChat";
 import RoomControls from "../components/room/RoomControls";
@@ -24,6 +25,11 @@ const FALLBACK_ICE_SERVERS: RTCConfiguration = {
   ],
 };
 
+type RemoteScreenShare = {
+  socketId: string;
+  presenterName: string;
+};
+
 const RoomPage = () => {
   const { roomCode } = useParams();
   const navigate = useNavigate();
@@ -38,6 +44,7 @@ const RoomPage = () => {
   const socketRef = useRef<Socket | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const screenStreamRef = useRef<MediaStream | null>(null);
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const iceConfigRef = useRef<RTCConfiguration>(FALLBACK_ICE_SERVERS);
 
@@ -52,9 +59,15 @@ const RoomPage = () => {
 
   const [isMuted, setIsMuted] = useState(Boolean(roomState.isMuted));
   const [isCameraOff, setIsCameraOff] = useState(Boolean(roomState.isCameraOff));
-  const [isScreenSharing, setIsScreenSharing] = useState(false);
-  const [isChatOpen, setIsChatOpen] = useState(false);
 
+  // Screen share state (local or remote)
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [localScreenStream, setLocalScreenStream] =
+    useState<MediaStream | null>(null);
+  const [remoteScreenShare, setRemoteScreenShare] =
+    useState<RemoteScreenShare | null>(null);
+
+  const [isChatOpen, setIsChatOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<ChatMessage | null>(null);
@@ -70,6 +83,78 @@ const RoomPage = () => {
       setToastMessage(null);
     }
   }, [isChatOpen]);
+
+  // Swap the video track sent to every connected peer (used by screen share!)
+  const replaceVideoTrackForPeers = (newTrack: MediaStreamTrack | null) => {
+    peerConnectionsRef.current.forEach((pc) => {
+      const videoSender = pc
+        .getSenders()
+        .find((sender) => sender.track?.kind === "video");
+      if (videoSender) {
+        videoSender.replaceTrack(newTrack);
+      }
+    });
+  };
+
+  // Stop sharing screen and switch peers back to the webcam
+  const stopScreenShare = () => {
+    screenStreamRef.current?.getTracks().forEach((track) => track.stop());
+    screenStreamRef.current = null;
+    setLocalScreenStream(null);
+    setIsScreenSharing(false);
+
+    // Put our webcam video track back on all peer connections
+    const cameraTrack = localStreamRef.current?.getVideoTracks()[0] || null;
+    replaceVideoTrackForPeers(cameraTrack);
+
+    socketRef.current?.emit("screen-share-changed", {
+      roomCode,
+      isSharing: false,
+      presenterName: myName,
+    });
+  };
+
+  // Start sharing screen (+ tab audio if user checks "Share tab audio")
+  const startScreenShare = async () => {
+    try {
+      const screenStream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: true,
+      });
+
+      const screenTrack = screenStream.getVideoTracks()[0];
+      if (!screenTrack) return;
+
+      screenStreamRef.current = screenStream;
+      setLocalScreenStream(screenStream);
+      setIsScreenSharing(true);
+
+      // Replace webcam video track with the screen video track on all peers
+      replaceVideoTrackForPeers(screenTrack);
+
+      // Notify everyone else in the room to open the 70/30 layout
+      socketRef.current?.emit("screen-share-changed", {
+        roomCode,
+        isSharing: true,
+        presenterName: myName,
+      });
+
+      // Handle user clicking the browser's built-in "Stop sharing" button
+      screenTrack.onended = () => {
+        stopScreenShare();
+      };
+    } catch {
+      // User cancelled the screen picker — do nothing
+    }
+  };
+
+  const handleToggleScreenShare = () => {
+    if (isScreenSharing) {
+      stopScreenShare();
+    } else {
+      startScreenShare();
+    }
+  };
 
   const handleToggleChat = () => {
     setIsChatOpen((prev) => {
@@ -113,6 +198,17 @@ const RoomPage = () => {
         localStreamRef.current.getTracks().forEach((track) => {
           pc.addTrack(track, localStreamRef.current!);
         });
+      }
+
+      // If we are already sharing our screen when a new person joins, send the screen track!
+      const screenTrack = screenStreamRef.current?.getVideoTracks()[0];
+      if (screenTrack) {
+        const videoSender = pc
+          .getSenders()
+          .find((sender) => sender.track?.kind === "video");
+        if (videoSender) {
+          videoSender.replaceTrack(screenTrack);
+        }
       }
 
       pc.onicecandidate = (event) => {
@@ -310,8 +406,33 @@ const RoomPage = () => {
         }
       );
 
+      // Show/hide ScreenShareView when a friend starts or stops sharing
+      socket.on(
+        "screen-share-changed",
+        ({
+          socketId,
+          isSharing,
+          presenterName,
+        }: {
+          socketId: string;
+          isSharing: boolean;
+          presenterName: string;
+        }) => {
+          if (isSharing) {
+            setRemoteScreenShare({ socketId, presenterName });
+          } else {
+            setRemoteScreenShare((prev) =>
+              prev?.socketId === socketId ? null : prev
+            );
+          }
+        }
+      );
+
       socket.on("user-left", ({ socketId }: { socketId: string }) => {
         closePeerConnection(socketId);
+        setRemoteScreenShare((prev) =>
+          prev?.socketId === socketId ? null : prev
+        );
         setRemoteParticipants((prev) =>
           prev.filter((person) => person.socketId !== socketId)
         );
@@ -341,6 +462,8 @@ const RoomPage = () => {
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current);
       }
+      screenStreamRef.current?.getTracks().forEach((track) => track.stop());
+      screenStreamRef.current = null;
       peerConnectionsRef.current.forEach((pc) => pc.close());
       peerConnectionsRef.current.clear();
       localStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -393,6 +516,7 @@ const RoomPage = () => {
   };
 
   const handleLeave = () => {
+    screenStreamRef.current?.getTracks().forEach((track) => track.stop());
     peerConnectionsRef.current.forEach((pc) => pc.close());
     peerConnectionsRef.current.clear();
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -400,6 +524,17 @@ const RoomPage = () => {
     socketRef.current?.disconnect();
     navigate("/dashboard");
   };
+
+  // Determine whether any screen share is currently active
+  const activeScreenStream = isScreenSharing
+    ? localScreenStream
+    : remoteScreenShare
+      ? remoteStreams[remoteScreenShare.socketId] || null
+      : null;
+  const isAnyScreenSharing = isScreenSharing || Boolean(remoteScreenShare);
+  const presenterName = isScreenSharing
+    ? myName
+    : remoteScreenShare?.presenterName || "Someone";
 
   // Build participant list for the VideoGrid component
   const participants: RoomParticipantView[] = [
@@ -416,7 +551,7 @@ const RoomPage = () => {
       name: person.displayName,
       isMuted: person.isMuted,
       isCameraOff: person.isCameraOff,
-      isScreenSharing: false,
+      isScreenSharing: remoteScreenShare?.socketId === person.socketId,
       stream: remoteStreams[person.socketId] || null,
     })),
   ];
@@ -426,11 +561,34 @@ const RoomPage = () => {
       <RoomHeader roomCode={roomCode} isConnected={isConnected} />
 
       <main className="relative flex-1 overflow-y-auto p-3 sm:p-5">
-        <VideoGrid
-          participants={participants}
-          localVideoRef={localVideoRef}
-          mediaError={mediaError}
-        />
+        {isAnyScreenSharing ? (
+          // 70% Screen Share on the left, 30% People in room on the right
+          <div className="flex h-full flex-col gap-3 sm:gap-4 lg:flex-row">
+            <div className="min-h-[300px] lg:h-full lg:w-[70%]">
+              <ScreenShareView
+                stream={activeScreenStream}
+                presenterName={presenterName}
+                isLocalPresenter={isScreenSharing}
+                onStopSharing={stopScreenShare}
+              />
+            </div>
+
+            <div className="lg:h-full lg:w-[30%]">
+              <VideoGrid
+                participants={participants}
+                localVideoRef={localVideoRef}
+                mediaError={mediaError}
+                compact
+              />
+            </div>
+          </div>
+        ) : (
+          <VideoGrid
+            participants={participants}
+            localVideoRef={localVideoRef}
+            mediaError={mediaError}
+          />
+        )}
 
         {!isChatOpen && toastMessage && (
           <ChatToast
@@ -459,7 +617,7 @@ const RoomPage = () => {
         unreadCount={unreadCount}
         onToggleMute={handleToggleMute}
         onToggleCamera={handleToggleCamera}
-        onToggleScreenShare={() => setIsScreenSharing((prev) => !prev)}
+        onToggleScreenShare={handleToggleScreenShare}
         onToggleChat={handleToggleChat}
         onLeave={handleLeave}
       />
