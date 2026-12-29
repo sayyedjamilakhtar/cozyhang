@@ -23,6 +23,7 @@ Thumbs.db
 # IDE and editor generated files
 .idea/
 *.sublime-*
+*.pdf
 
 # Local environment files
 .env
