@@ -16,6 +16,9 @@ app.use(
   })
 );
 
+// Simple health check for Render to prevent sleep
+app.get("/api/health", (_req, res) => res.json({ ok: true }));
+
 app.use(express.json());
 app.use(cookieParser());
 
